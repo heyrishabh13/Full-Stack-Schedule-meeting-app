@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Meeting Scheduler</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      .modal {
+        display: none;
+        position: fixed;
+        z-index: 50;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        justify-content: center;
+        align-items: center;
+      }
+      .modal.show {
+        display: flex;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-100 text-gray-800">
+    <div
+      class="container max-w-5xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden mt-8"
+    >
+      <!-- Header -->
+      <header class="bg-indigo-600 text-white p-6 text-center">
+        <h1 class="text-2xl font-bold">Meeting Scheduler</h1>
+      </header>
+
+      <!-- Time Slots -->
+      <div class="p-8">
+        <div
+          id="timeSlots"
+          class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"
+        >
+          <!-- Time slots will be injected here -->
+        </div>
+      </div>
+
+      <!-- Scheduled Meetings -->
+      <div class="px-8 pb-8">
+        <h2 class="text-xl font-semibold text-gray-700 mb-4">
+          Scheduled Meetings
+        </h2>
+        <div id="scheduledMeetings" class="space-y-3">
+          <!-- Scheduled cards will be injected here -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Booking Modal -->
+    <div id="bookingModal" class="modal">
+      <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md mx-4">
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="text-lg font-semibold text-indigo-600">Book Meeting</h3>
+          <button
+            id="closeModal"
+            class="text-gray-500 hover:text-gray-700 text-2xl"
+          >
+            &times;
+          </button>
+        </div>
+        <form id="bookingForm">
+          <input type="hidden" id="selectedTime" />
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-1"
+              >Name</label
+            >
+            <input
+              type="text"
+              id="name"
+              required
+              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-1"
+              >Email</label
+            >
+            <input
+              type="email"
+              id="email"
+              required
+              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <button
+            type="submit"
+            class="w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition duration-200"
+          >
+            Book
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script>
+      const API_BASE = "http://localhost:3000";
+      const modal = document.getElementById("bookingModal");
+      const closeModal = document.getElementById("closeModal");
+      const bookingForm = document.getElementById("bookingForm");
+      const selectedTimeInput = document.getElementById("selectedTime");
+      const timeSlotsContainer = document.getElementById("timeSlots");
+      const scheduledContainer = document.getElementById("scheduledMeetings");
+
+      // Close modal
+      closeModal.onclick = () => modal.classList.remove("show");
+      window.onclick = (e) => {
+        if (e.target === modal) modal.classList.remove("show");
+      };
+
+      // Fetch and render time slots
+      async function loadTimeSlots() {
+        try {
+          const res = await fetch(`${API_BASE}/timeslots`);
+          const slots = await res.json();
+
+          timeSlotsContainer.innerHTML = slots
+            .map(
+              (slot) => `
+          <div 
+            class="bg-indigo-50 border-2 ${
+              slot.available === 0
+                ? "border-red-300 bg-red-50 cursor-not-allowed"
+                : "border-indigo-300 cursor-pointer hover:bg-indigo-100"
+            } 
+            rounded-lg p-4 text-center transition-all ${
+              slot.available === 0 ? "" : "hover:shadow-md"
+            }"
+            ${
+              slot.available === 0
+                ? ""
+                : `onclick="openBookingModal('${slot.time}')"`
+            }
+          >
+            <div class="font-semibold text-indigo-900">${slot.time}</div>
+            <div class="text-sm ${
+              slot.available === 0 ? "text-red-600" : "text-indigo-600"
+            } mt-1">
+              ${slot.available} Available
+            </div>
+          </div>
+        `
+            )
+            .join("");
+        } catch (err) {
+          console.error("Failed to load time slots:", err);
+        }
+      }
+
+      // Open modal with selected time
+      function openBookingModal(time) {
+        selectedTimeInput.value = time;
+        modal.classList.add("show");
+        document.getElementById("name").value = "";
+        document.getElementById("email").value = "";
+      }
+
+      // Handle booking form submit
+      bookingForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const time = selectedTimeInput.value;
+        const name = document.getElementById("name").value.trim();
+        const email = document.getElementById("email").value.trim();
+
+        try {
+          const res = await fetch(`${API_BASE}/book`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ time, name, email }),
+          });
+
+          // const res = await axios.post(`${API_BASE}/book`, {
+          //   time,
+          //   name,
+          //   email,
+          // });
+          // console.log(res);
+          // const data = res.data;
+
+          if (res.ok) {
+            alert("Meeting booked successfully!");
+            modal.classList.remove("show");
+            loadTimeSlots();
+            loadScheduledMeetings();
+          } else {
+            alert(data.error || "Booking failed");
+          }
+        } catch (err) {
+          // alert("Network error. Please try again.");
+          alert(err.message);
+        }
+      };
+
+      // Load scheduled meetings
+      async function loadScheduledMeetings() {
+        try {
+          const res = await fetch(`${API_BASE}/scheduled`);
+          const meetings = await res.json();
+
+          if (meetings.length === 0) {
+            scheduledContainer.innerHTML =
+              '<p class="text-gray-500">No meetings scheduled yet.</p>';
+            return;
+          }
+
+          scheduledContainer.innerHTML = meetings
+            .map(
+              (m) => `
+          <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 flex justify-between items-start">
+            <div>
+              <p class="font-medium text-gray-800">${m.greeting}</p>
+              <p class="text-sm text-gray-600 mt-1">
+                Please join the meeting via this 
+                <a href="${
+                  m.message.split("via this ")[1].split(" at")[0]
+                }" target="_blank" class="text-indigo-600 underline">
+                  link
+                </a> at ${m.message.split(" at ")[1]}
+              </p>
+            </div>
+            <button 
+              onclick="cancelBooking(${m.id})" 
+              class="text-red-600 hover:text-red-800 text-sm font-medium"
+            >
+              Cancel
+            </button>
+          </div>
+        `
+            )
+            .join("");
+        } catch (err) {
+          console.error("Failed to load scheduled meetings:", err);
+        }
+      }
+
+      // Cancel booking
+      async function cancelBooking(id) {
+        if (!confirm("Are you sure you want to cancel this meeting?")) return;
+
+        try {
+          const res = await fetch(`${API_BASE}/booking/${id}`, {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            loadTimeSlots();
+            loadScheduledMeetings();
+          } else {
+            alert("Failed to cancel booking");
+          }
+        } catch (err) {
+          alert("Network error");
+        }
+      }
+
+      // Initial load
+      loadTimeSlots();
+      loadScheduledMeetings();
+    </script>
+  </body>
+</html>
